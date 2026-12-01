@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CreatorConnect Login</title>
+<style>
+body {
+    margin: 0;
+    background: #10101c;
+    color: white;
+    font-family: Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+.container {
+    background: #1c1c30;
+    width: 85%;
+    max-width: 380px;
+    padding: 25px;
+    border-radius: 15px;
+    text-align: center;
+}
+h1 { color: #a78bfa; }
+input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 14px;
+    margin: 10px 0;
+    border: 1px solid #444;
+    border-radius: 8px;
+    background: #10101c;
+    color: white;
+}
+button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 15px;
+    border: none;
+    border-radius: 8px;
+    background: #8b5cf6;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+}
+a { color: #a78bfa; text-decoration: none; }
+#message { color: #fca5a5; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>CreatorConnect</h1>
+<h2>Welcome Back</h2>
+<p>Log in to connect with creators.</p>
+
+<form id="loginForm">
+<input type="email" id="email" placeholder="Enter your email" required>
+<input type="password" id="password" placeholder="Enter your password" required>
+<button type="submit" id="loginButton">Login</button>
+</form>
+
+<p id="message"></p>
+<p>New here? <a href="register.html">Create an account</a></p>
+</div>
+
+<script type="module">
+import { auth } from "./firebase.js";
+import { signInWithEmailAndPassword }
+from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+document.getElementById("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const message = document.getElementById("message");
+    const button = document.getElementById("loginButton");
+
+    button.disabled = true;
+    button.textContent = "Logging in...";
+
+    try {
+        await signInWithEmailAndPassword(auth, email, password);
+        message.style.color = "#86efac";
+        message.textContent = "Login successful!";
+        setTimeout(() => {
+            window.location.href = "chat.html";
+        }, 1000);
+    } catch (error) {
+        message.textContent = error.message;
+        button.disabled = false;
+        button.textContent = "Login";
+    }
+});
+</script>
+</body>
+</html>
