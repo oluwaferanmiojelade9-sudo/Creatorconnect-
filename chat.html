@@ -3,84 +3,131 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CreatorConnect Messages</title>
+<title>CreatorConnect</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#10101c;color:white;font-family:Arial,sans-serif}
-header{background:#1c1c30;padding:18px;display:flex;justify-content:space-between;align-items:center}
-header h2{color:#a78bfa;margin:0}
-button{background:#8b5cf6;color:white;border:0;padding:12px;border-radius:8px;cursor:pointer}
-main{max-width:700px;margin:auto;padding:15px}
-.panel{background:#1c1c30;padding:16px;border-radius:12px;margin-bottom:15px}
-input{width:100%;padding:13px;margin:8px 0;background:#10101c;color:white;border:1px solid #444;border-radius:8px}
-.creator{display:flex;align-items:center;gap:12px;background:#29243e;padding:14px;margin:8px 0;border-radius:10px;cursor:pointer;width:100%;text-align:left}
-.avatar{background:#8b5cf6;width:43px;height:43px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:bold;flex-shrink:0}
-.creator-info{flex:1}
-.creator-info small{display:block;color:#aaa;margin-top:5px}
-#messages{height:40vh;overflow-y:auto;background:#10101c;padding:10px;border-radius:10px}
-.message{background:#292443;padding:11px;margin:8px 0;border-radius:10px;overflow-wrap:anywhere;max-width:85%}
+header{height:65px;background:#1c1c30;display:flex;align-items:center;padding:0 15px;gap:14px;position:sticky;top:0;z-index:5}
+header h2{color:#a78bfa;font-size:21px;margin:0;flex:1}
+button{border:0;cursor:pointer;border-radius:9px;padding:12px;background:#8052db;color:white}
+#back{display:none;font-size:23px;background:transparent;padding:5px}
+main{max-width:700px;margin:auto;padding:14px}
+input{width:100%;padding:14px;background:#10101c;border:1px solid #454052;border-radius:10px;color:white;font-size:16px;margin:8px 0}
+.panel{background:#1c1c30;padding:15px;border-radius:14px;margin-bottom:12px}
+.creator{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#29243e;margin:9px 0;padding:13px;border-radius:12px;color:white}
+.avatar{width:49px;height:49px;border-radius:50%;background:#8052db;display:grid;place-items:center;font-size:21px;font-weight:bold;flex-shrink:0}
+.info{flex:1;min-width:0}
+.info strong{display:block;font-size:16px}
+.preview{display:block;color:#aaa;font-size:13px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.right{text-align:right;min-width:25px}
+.time{font-size:11px;color:#aaa;display:block;margin-bottom:7px}
+.unread{background:#22c55e;color:#07130b;border-radius:20px;padding:4px 7px;font-size:12px;font-weight:bold}
+#chatScreen{display:none}
+#chatScreen.active{display:block}
+#listScreen.hidden{display:none}
+#messages{height:calc(100dvh - 205px);min-height:250px;overflow-y:auto;padding:12px;background:#10101c;border-radius:12px}
+.message{background:#292443;padding:11px 13px;margin:9px 0;border-radius:12px;max-width:85%;overflow-wrap:anywhere}
 .mine{background:#514080;margin-left:auto}
-.small{font-size:12px;color:#aaa}
-#chatPanel{display:none}
-#status{color:#c4b5fd}
+.message small{display:block;color:#c7bddb;font-size:11px;margin-top:6px}
+#sendArea{display:flex;gap:8px;align-items:center;margin-top:10px}
+#sendArea input{flex:1;min-width:0;margin:0}
+#sendArea button{height:48px}
+#status{color:#c4b5fd;font-size:13px}
+#profileSetup{display:none}
+.empty{text-align:center;color:#aaa;padding:25px}
 </style>
 </head>
+
 <body>
 
 <header>
-<h2>CreatorConnect</h2>
+<button id="back">←</button>
+<h2 id="heading">CreatorConnect</h2>
 <button id="logout">Logout</button>
 </header>
 
 <main>
-<div class="panel" id="profileSetup" style="display:none">
+
+<div id="profileSetup" class="panel">
 <h3>Create your creator profile</h3>
 <p>Choose the name other creators will see.</p>
 <input id="displayName" maxlength="30" placeholder="Your creator name">
 <button id="saveProfile">Save profile</button>
-<p id="profileStatus" class="small"></p>
+<p id="profileStatus"></p>
 </div>
 
-<div id="app" style="display:none">
+<div id="listScreen">
 <div class="panel">
-<h3>Creators</h3>
+<h3>Messages</h3>
 <input id="search" placeholder="Search creators by name...">
 <div id="creatorList"></div>
-<p id="status" class="small">Loading creators...</p>
+<p id="status">Loading creators...</p>
+</div>
 </div>
 
-<div class="panel" id="chatPanel">
-<h3 id="chatTitle">Messages</h3>
+<div id="chatScreen">
 <div id="messages"></div>
-<form id="messageForm">
+<form id="sendArea">
 <input id="messageInput" maxlength="2000" placeholder="Write a message..." required>
 <button type="submit">Send</button>
 </form>
 </div>
-</div>
+
 </main>
 
 <script type="module">
 import {auth,db} from "./firebase.js";
+
 import {
 onAuthStateChanged,signOut
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
 import {
-ref,get,set,push,onValue
+ref,get,set,update,push,onValue,increment
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js";
 
-const profileSetup=document.getElementById("profileSetup");
-const app=document.getElementById("app");
-const profileStatus=document.getElementById("profileStatus");
-const creatorList=document.getElementById("creatorList");
-const status=document.getElementById("status");
-const chatPanel=document.getElementById("chatPanel");
-const messages=document.getElementById("messages");
+const $=id=>document.getElementById(id);
 
 let currentUser=null;
+let myName="";
+let activeUid=null;
 let activeChat=null;
 let stopMessages=null;
-let allCreators={};
+let allProfiles={};
+let inbox={};
+let previousInbox={};
+
+const listScreen=$("listScreen");
+const chatScreen=$("chatScreen");
+const back=$("back");
+const heading=$("heading");
+const status=$("status");
+
+function showList(){
+ chatScreen.style.display="none";
+ listScreen.classList.remove("hidden");
+ back.style.display="none";
+ heading.textContent="CreatorConnect";
+ $("logout").style.display="block";
+
+ if(stopMessages){
+  stopMessages();
+  stopMessages=null;
+ }
+ activeChat=null;
+ activeUid=null;
+}
+
+function showChat(name){
+ listScreen.classList.add("hidden");
+ chatScreen.style.display="block";
+ back.style.display="block";
+ heading.textContent=name;
+ $("logout").style.display="none";
+}
+
+back.onclick=showList;
 
 onAuthStateChanged(auth,async user=>{
  if(!user){
@@ -91,26 +138,27 @@ onAuthStateChanged(auth,async user=>{
  currentUser=user;
 
  try{
-  const snapshot=await get(ref(db,"profiles/"+user.uid));
+  const profile=await get(ref(db,"profiles/"+user.uid));
 
-  if(!snapshot.exists() || !snapshot.val().displayName){
-   profileSetup.style.display="block";
-   app.style.display="none";
-  }else{
-   profileSetup.style.display="none";
-   app.style.display="block";
-   loadCreators();
+  if(!profile.exists() || !profile.val().displayName){
+   $("profileSetup").style.display="block";
+   listScreen.style.display="none";
+   return;
   }
+
+  myName=profile.val().displayName;
+  startApp();
+
  }catch(error){
-  alert("Profile error: "+error.message);
+  status.textContent="Profile error: "+error.message;
  }
 });
 
-document.getElementById("saveProfile").onclick=async()=>{
- const name=document.getElementById("displayName").value.trim();
+$("saveProfile").onclick=async()=>{
+ const name=$("displayName").value.trim();
 
  if(name.length<2){
-  profileStatus.textContent="Enter at least 2 characters.";
+  $("profileStatus").textContent="Enter at least 2 characters.";
   return;
  }
 
@@ -119,36 +167,66 @@ document.getElementById("saveProfile").onclick=async()=>{
    displayName:name
   });
 
-  profileSetup.style.display="none";
-  app.style.display="block";
-  loadCreators();
+  myName=name;
+  $("profileSetup").style.display="none";
+  listScreen.style.display="block";
+  startApp();
+
  }catch(error){
-  profileStatus.textContent="Error: "+error.message;
+  $("profileStatus").textContent="Error: "+error.message;
  }
 };
 
-function loadCreators(){
+function startApp(){
  onValue(ref(db,"profiles"),snapshot=>{
-  allCreators=snapshot.val()||{};
+  allProfiles=snapshot.val()||{};
   showCreators();
  },error=>{
-  status.textContent="Cannot load creators: "+error.message;
+  status.textContent="Creator error: "+error.message;
+ });
+
+ onValue(ref(db,"inbox/"+currentUser.uid),snapshot=>{
+  const next=snapshot.val()||{};
+
+  Object.entries(next).forEach(([chatId,item])=>{
+   const old=previousInbox[chatId];
+
+   if(old && item.updatedAt>old.updatedAt &&
+      item.lastSender!==currentUser.uid &&
+      document.hidden &&
+      Notification.permission==="granted"){
+    new Notification(item.partnerName||"New message",{
+     body:item.lastMessage||"You received a message."
+    });
+   }
+  });
+
+  previousInbox=next;
+  inbox=next;
+  showCreators();
+
+ },error=>{
+  status.textContent="Inbox error: "+error.message;
  });
 }
 
 function showCreators(){
- const search=document.getElementById("search").value.trim().toLowerCase();
- creatorList.innerHTML="";
-
+ const search=$("search").value.trim().toLowerCase();
+ const area=$("creatorList");
+ area.innerHTML="";
  let count=0;
 
- Object.entries(allCreators).forEach(([uid,profile])=>{
+ Object.entries(allProfiles).forEach(([uid,profile])=>{
   if(uid===currentUser.uid)return;
 
   const name=profile.displayName||"Creator";
   if(!name.toLowerCase().includes(search))return;
 
   count++;
+
+  const chatId=[currentUser.uid,uid].sort().join("_");
+  const item=inbox[chatId]||{};
+  const unread=Number(item.unreadCount||0);
 
   const button=document.createElement("button");
   button.className="creator";
@@ -158,114 +236,184 @@ function showCreators(){
   avatar.textContent=name.charAt(0).toUpperCase();
 
   const info=document.createElement("div");
-  info.className="creator-info";
+  info.className="info";
 
   const title=document.createElement("strong");
   title.textContent=name;
 
-  const subtitle=document.createElement("small");
-  subtitle.textContent="Tap to send a message";
+  const preview=document.createElement("span");
+  preview.className="preview";
+  preview.textContent=item.lastMessage||"Tap to start a conversation";
 
-  info.append(title,subtitle);
-  button.append(avatar,info);
+  info.append(title,preview);
 
-  button.onclick=()=>openChat(uid,name);
-  creatorList.appendChild(button);
+  const right=document.createElement("div");
+  right.className="right";
+
+  if(item.updatedAt){
+   const time=document.createElement("span");
+   time.className="time";
+   time.textContent=new Date(item.updatedAt).toLocaleTimeString([],{
+    hour:"2-digit",minute:"2-digit"
+   });
+   right.appendChild(time);
+  }
+
+  if(unread>0){
+   const badge=document.createElement("span");
+   badge.className="unread";
+   badge.textContent=unread>99?"99+":unread;
+   right.appendChild(badge);
+  }
+
+  button.append(avatar,info,right);
+  button.onclick=()=>openChat(uid,name,chatId);
+  area.appendChild(button);
  });
 
- status.textContent=count ? count+" creator(s) found." : "No creators found yet.";
+ status.textContent=count?count+" creator(s)":"No creators found.";
 }
 
-document.getElementById("search").addEventListener("input",showCreators);
+$("search").addEventListener("input",showCreators);
 
-async function openChat(otherUid,name){
+async function openChat(uid,name,chatId){
  try{
-  const chatId=[currentUser.uid,otherUid].sort().join("_");
   const membersRef=ref(db,"conversations/"+chatId+"/members");
   const existing=await get(membersRef);
 
   if(!existing.exists()){
    await set(membersRef,{
     user1:currentUser.uid,
-    user2:otherUid
+    user2:uid
    });
   }else{
    const members=existing.val();
-   if(members.user1!==currentUser.uid && members.user2!==currentUser.uid){
+
+   if(members.user1!==currentUser.uid &&
+      members.user2!==currentUser.uid){
     status.textContent="You cannot access this conversation.";
     return;
    }
   }
 
+  activeUid=uid;
   activeChat=chatId;
-  chatPanel.style.display="block";
-  document.getElementById("chatTitle").textContent=name;
-  messages.innerHTML="";
+  showChat(name);
+
+  const myInboxRef=ref(db,"inbox/"+currentUser.uid+"/"+chatId);
+  const myInbox=await get(myInboxRef);
+
+  if(myInbox.exists()){
+   await update(myInboxRef,{unreadCount:0});
+  }else{
+   await set(myInboxRef,{
+    partnerUid:uid,
+    partnerName:name,
+    lastMessage:"",
+    lastSender:"",
+    updatedAt:Date.now(),
+    unreadCount:0
+   });
+  }
+
+  $("messages").innerHTML="";
 
   if(stopMessages)stopMessages();
 
   stopMessages=onValue(
    ref(db,"conversations/"+chatId+"/messages"),
    snapshot=>{
-    messages.innerHTML="";
+    const area=$("messages");
+    area.innerHTML="";
 
     snapshot.forEach(child=>{
      const item=child.val();
-     const div=document.createElement("div");
-     div.className="message "+(item.sender===currentUser.uid?"mine":"");
+     const bubble=document.createElement("div");
 
-     const content=document.createElement("div");
-     content.textContent=item.text||"";
+     bubble.className="message "+
+       (item.sender===currentUser.uid?"mine":"");
 
-     const time=document.createElement("div");
-     time.className="small";
-     time.textContent=item.time?new Date(item.time).toLocaleString():"";
+     const text=document.createElement("div");
+     text.textContent=item.text||"";
 
-     div.append(content,time);
-     messages.appendChild(div);
+     const time=document.createElement("small");
+     time.textContent=item.time?
+       new Date(item.time).toLocaleString():"";
+
+     bubble.append(text,time);
+     area.appendChild(bubble);
     });
 
-    messages.scrollTop=messages.scrollHeight;
+    area.scrollTop=area.scrollHeight;
    },
    error=>{
     status.textContent="Message error: "+error.message;
    }
   );
 
-  chatPanel.scrollIntoView({behavior:"smooth"});
-
  }catch(error){
   status.textContent="Cannot open chat: "+error.message;
  }
 }
 
-document.getElementById("messageForm").onsubmit=async event=>{
+$("sendArea").onsubmit=async event=>{
  event.preventDefault();
 
  if(!activeChat)return;
 
- const input=document.getElementById("messageInput");
- const text=input.value.trim();
+ const input=$("messageInput");
+ const message=input.value.trim();
 
- if(!text)return;
+ if(!message)return;
 
  try{
-  await push(ref(db,"conversations/"+activeChat+"/messages"),{
-   sender:currentUser.uid,
-   text:text,
-   time:Date.now()
+  await push(
+   ref(db,"conversations/"+activeChat+"/messages"),
+   {
+    sender:currentUser.uid,
+    text:message,
+    time:Date.now()
+   }
+  );
+
+  const now=Date.now();
+
+  await set(ref(db,"inbox/"+currentUser.uid+"/"+activeChat),{
+   partnerUid:activeUid,
+   partnerName:allProfiles[activeUid]?.displayName||"Creator",
+   lastMessage:message,
+   lastSender:currentUser.uid,
+   updatedAt:now,
+   unreadCount:0
+  });
+
+  await update(ref(db,"inbox/"+activeUid+"/"+activeChat),{
+   partnerUid:currentUser.uid,
+   partnerName:myName,
+   lastMessage:message,
+   lastSender:currentUser.uid,
+   updatedAt:now,
+   unreadCount:increment(1)
   });
 
   input.value="";
+
  }catch(error){
   status.textContent="Message failed: "+error.message;
  }
 };
 
-document.getElementById("logout").onclick=async()=>{
+$("logout").onclick=async()=>{
  await signOut(auth);
  location.href="login.html";
 };
+
+if("Notification" in window && Notification.permission==="default"){
+ document.addEventListener("click",()=>{
+  Notification.requestPermission();
+ },{once:true});
+}
 </script>
+
 </body>
 </html>
