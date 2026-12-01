@@ -86,7 +86,7 @@ document.getElementById("loginForm").addEventListener("submit", async (event) =>
         message.style.color = "#86efac";
         message.textContent = "Login successful!";
         setTimeout(() => {
-            window.location.href = "chat.html";
+            window.location.href = "chat.html?v=4db5484";
         }, 1000);
     } catch (error) {
         message.textContent = error.message;
