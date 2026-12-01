@@ -2,136 +2,269 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CreatorConnect Messages</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#10101c;color:white;font-family:Arial,sans-serif}
 header{background:#1c1c30;padding:18px;display:flex;justify-content:space-between;align-items:center}
-h2{color:#a78bfa;margin:0}
-button{background:#8b5cf6;color:white;border:0;padding:12px;border-radius:8px}
-main{padding:18px;max-width:650px;margin:auto}
-.panel{background:#1c1c30;padding:18px;border-radius:12px;margin-bottom:15px}
+header h2{color:#a78bfa;margin:0}
+button{background:#8b5cf6;color:white;border:0;padding:12px;border-radius:8px;cursor:pointer}
+main{max-width:700px;margin:auto;padding:15px}
+.panel{background:#1c1c30;padding:16px;border-radius:12px;margin-bottom:15px}
 input{width:100%;padding:13px;margin:8px 0;background:#10101c;color:white;border:1px solid #444;border-radius:8px}
-#messages{height:48vh;overflow-y:auto;padding:10px;background:#10101c;border-radius:10px}
-.message{background:#292443;padding:10px;margin:8px 0;border-radius:10px;overflow-wrap:anywhere}
-.mine{background:#514080;text-align:right}
-.small{color:#aaa;font-size:12px}
+.creator{display:flex;align-items:center;gap:12px;background:#29243e;padding:14px;margin:8px 0;border-radius:10px;cursor:pointer;width:100%;text-align:left}
+.avatar{background:#8b5cf6;width:43px;height:43px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:bold;flex-shrink:0}
+.creator-info{flex:1}
+.creator-info small{display:block;color:#aaa;margin-top:5px}
+#messages{height:40vh;overflow-y:auto;background:#10101c;padding:10px;border-radius:10px}
+.message{background:#292443;padding:11px;margin:8px 0;border-radius:10px;overflow-wrap:anywhere;max-width:85%}
+.mine{background:#514080;margin-left:auto}
+.small{font-size:12px;color:#aaa}
+#chatPanel{display:none}
+#status{color:#c4b5fd}
 </style>
 </head>
 <body>
+
 <header>
 <h2>CreatorConnect</h2>
 <button id="logout">Logout</button>
 </header>
 
 <main>
-<div class="panel">
-<h3>Find a creator</h3>
-<input id="creatorEmail" type="email" placeholder="Enter creator's registered email">
-<button id="startChat">Start conversation</button>
-<p id="status" class="small">Sign in to continue.</p>
+<div class="panel" id="profileSetup" style="display:none">
+<h3>Create your creator profile</h3>
+<p>Choose the name other creators will see.</p>
+<input id="displayName" maxlength="30" placeholder="Your creator name">
+<button id="saveProfile">Save profile</button>
+<p id="profileStatus" class="small"></p>
 </div>
 
+<div id="app" style="display:none">
 <div class="panel">
-<h3 id="chatTitle">Your messages</h3>
+<h3>Creators</h3>
+<input id="search" placeholder="Search creators by name...">
+<div id="creatorList"></div>
+<p id="status" class="small">Loading creators...</p>
+</div>
+
+<div class="panel" id="chatPanel">
+<h3 id="chatTitle">Messages</h3>
 <div id="messages"></div>
 <form id="messageForm">
-<input id="messageInput" placeholder="Write a message..." maxlength="2000" required>
-<button type="submit">Send message</button>
+<input id="messageInput" maxlength="2000" placeholder="Write a message..." required>
+<button type="submit">Send</button>
 </form>
+</div>
 </div>
 </main>
 
 <script type="module">
 import {auth,db} from "./firebase.js";
-import {onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
 import {
-ref,get,set,push,onValue,query,orderByChild,equalTo
+onAuthStateChanged,signOut
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+import {
+ref,get,set,push,onValue
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js";
 
+const profileSetup=document.getElementById("profileSetup");
+const app=document.getElementById("app");
+const profileStatus=document.getElementById("profileStatus");
+const creatorList=document.getElementById("creatorList");
 const status=document.getElementById("status");
+const chatPanel=document.getElementById("chatPanel");
 const messages=document.getElementById("messages");
-const creatorEmail=document.getElementById("creatorEmail");
-const chatTitle=document.getElementById("chatTitle");
+
 let currentUser=null;
 let activeChat=null;
 let stopMessages=null;
+let allCreators={};
 
-onAuthStateChanged(auth,user=>{
+onAuthStateChanged(auth,async user=>{
  if(!user){
-  window.location.href="login.html";
+  location.href="login.html";
   return;
  }
+
  currentUser=user;
- status.textContent="Signed in as "+user.email;
+
+ try{
+  const snapshot=await get(ref(db,"profiles/"+user.uid));
+
+  if(!snapshot.exists() || !snapshot.val().displayName){
+   profileSetup.style.display="block";
+   app.style.display="none";
+  }else{
+   profileSetup.style.display="none";
+   app.style.display="block";
+   loadCreators();
+  }
+ }catch(error){
+  alert("Profile error: "+error.message);
+ }
 });
 
-document.getElementById("logout").onclick=async()=>{
- await signOut(auth);
- window.location.href="login.html";
-};
+document.getElementById("saveProfile").onclick=async()=>{
+ const name=document.getElementById("displayName").value.trim();
 
-document.getElementById("startChat").onclick=async()=>{
- if(!currentUser)return;
- const email=creatorEmail.value.trim().toLowerCase();
- if(!email){status.textContent="Enter the creator's email.";return;}
- status.textContent="Searching...";
+ if(name.length<2){
+  profileStatus.textContent="Enter at least 2 characters.";
+  return;
+ }
+
  try{
-  const usersQuery=query(ref(db,"users"),orderByChild("email"),equalTo(email));
-  const result=await get(usersQuery);
-  if(!result.exists()){status.textContent="Creator not found.";return;}
-  const found=Object.entries(result.val()).find(([uid])=>uid!==currentUser.uid);
-  if(!found){status.textContent="You cannot message yourself.";return;}
-  const otherUid=found[0];
-  const chatId=[currentUser.uid,otherUid].sort().join("_");
-  const members={};
-  members[currentUser.uid]=true;
-  members[otherUid]=true;
-  const memberRef=ref(db,"conversations/"+chatId+"/members");
-  const existing=await get(memberRef);
-  if(!existing.exists()) await set(memberRef,members);
-  activeChat=chatId;
-  chatTitle.textContent="Chat with "+email;
-  status.textContent="Conversation opened.";
-  if(stopMessages)stopMessages();
-  stopMessages=onValue(ref(db,"conversations/"+chatId+"/messages"),snapshot=>{
-   messages.innerHTML="";
-   snapshot.forEach(child=>{
-    const item=child.val();
-    const div=document.createElement("div");
-    div.className="message "+(item.sender===currentUser.uid?"mine":"");
-    const text=document.createElement("div");
-    text.textContent=item.text||"";
-    const time=document.createElement("div");
-    time.className="small";
-    time.textContent=item.time?new Date(item.time).toLocaleString():"";
-    div.append(text,time);
-    messages.appendChild(div);
-   });
-   messages.scrollTop=messages.scrollHeight;
+  await set(ref(db,"profiles/"+currentUser.uid),{
+   displayName:name
   });
+
+  profileSetup.style.display="none";
+  app.style.display="block";
+  loadCreators();
  }catch(error){
-  status.textContent="Error: "+error.message;
+  profileStatus.textContent="Error: "+error.message;
  }
 };
+
+function loadCreators(){
+ onValue(ref(db,"profiles"),snapshot=>{
+  allCreators=snapshot.val()||{};
+  showCreators();
+ },error=>{
+  status.textContent="Cannot load creators: "+error.message;
+ });
+}
+
+function showCreators(){
+ const search=document.getElementById("search").value.trim().toLowerCase();
+ creatorList.innerHTML="";
+
+ let count=0;
+
+ Object.entries(allCreators).forEach(([uid,profile])=>{
+  if(uid===currentUser.uid)return;
+
+  const name=profile.displayName||"Creator";
+  if(!name.toLowerCase().includes(search))return;
+
+  count++;
+
+  const button=document.createElement("button");
+  button.className="creator";
+
+  const avatar=document.createElement("div");
+  avatar.className="avatar";
+  avatar.textContent=name.charAt(0).toUpperCase();
+
+  const info=document.createElement("div");
+  info.className="creator-info";
+
+  const title=document.createElement("strong");
+  title.textContent=name;
+
+  const subtitle=document.createElement("small");
+  subtitle.textContent="Tap to send a message";
+
+  info.append(title,subtitle);
+  button.append(avatar,info);
+
+  button.onclick=()=>openChat(uid,name);
+  creatorList.appendChild(button);
+ });
+
+ status.textContent=count ? count+" creator(s) found." : "No creators found yet.";
+}
+
+document.getElementById("search").addEventListener("input",showCreators);
+
+async function openChat(otherUid,name){
+ try{
+  const chatId=[currentUser.uid,otherUid].sort().join("_");
+  const membersRef=ref(db,"conversations/"+chatId+"/members");
+  const existing=await get(membersRef);
+
+  if(!existing.exists()){
+   await set(membersRef,{
+    user1:currentUser.uid,
+    user2:otherUid
+   });
+  }else{
+   const members=existing.val();
+   if(members.user1!==currentUser.uid && members.user2!==currentUser.uid){
+    status.textContent="You cannot access this conversation.";
+    return;
+   }
+  }
+
+  activeChat=chatId;
+  chatPanel.style.display="block";
+  document.getElementById("chatTitle").textContent=name;
+  messages.innerHTML="";
+
+  if(stopMessages)stopMessages();
+
+  stopMessages=onValue(
+   ref(db,"conversations/"+chatId+"/messages"),
+   snapshot=>{
+    messages.innerHTML="";
+
+    snapshot.forEach(child=>{
+     const item=child.val();
+     const div=document.createElement("div");
+     div.className="message "+(item.sender===currentUser.uid?"mine":"");
+
+     const content=document.createElement("div");
+     content.textContent=item.text||"";
+
+     const time=document.createElement("div");
+     time.className="small";
+     time.textContent=item.time?new Date(item.time).toLocaleString():"";
+
+     div.append(content,time);
+     messages.appendChild(div);
+    });
+
+    messages.scrollTop=messages.scrollHeight;
+   },
+   error=>{
+    status.textContent="Message error: "+error.message;
+   }
+  );
+
+  chatPanel.scrollIntoView({behavior:"smooth"});
+
+ }catch(error){
+  status.textContent="Cannot open chat: "+error.message;
+ }
+}
 
 document.getElementById("messageForm").onsubmit=async event=>{
  event.preventDefault();
- if(!currentUser||!activeChat)return;
+
+ if(!activeChat)return;
+
  const input=document.getElementById("messageInput");
  const text=input.value.trim();
+
  if(!text)return;
+
  try{
   await push(ref(db,"conversations/"+activeChat+"/messages"),{
    sender:currentUser.uid,
    text:text,
    time:Date.now()
   });
+
   input.value="";
  }catch(error){
-  status.textContent="Could not send: "+error.message;
+  status.textContent="Message failed: "+error.message;
  }
+};
+
+document.getElementById("logout").onclick=async()=>{
+ await signOut(auth);
+ location.href="login.html";
 };
 </script>
 </body>
