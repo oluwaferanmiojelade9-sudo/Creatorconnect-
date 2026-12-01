@@ -27,6 +27,8 @@ def setup():
     db.commit()
     db.close()
 
+setup()
+
 STYLE = """
 <style>
 *{box-sizing:border-box}
