@@ -380,6 +380,7 @@ $("sendArea").onsubmit=async event=>{
   failedAt = "Updating inbox";
   const now=Date.now();
 
+  failedAt = "Updating my inbox";
   await set(ref(db,"inbox/"+currentUser.uid+"/"+activeChat),{
    partnerUid:activeUid,
    partnerName:allProfiles[activeUid]?.displayName||"Creator",
@@ -389,6 +390,7 @@ $("sendArea").onsubmit=async event=>{
    unreadCount:0
   });
 
+  failedAt = "Updating recipient inbox";
   await update(ref(db,"inbox/"+activeUid+"/"+activeChat),{
    partnerUid:currentUser.uid,
    partnerName:myName,
