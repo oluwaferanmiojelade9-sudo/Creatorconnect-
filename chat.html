@@ -136,6 +136,7 @@ onAuthStateChanged(auth,async user=>{
  }
 
  currentUser=user;
+ alert("Your UID: "+user.uid);
 
  try{
   const profile=await get(ref(db,"profiles/"+user.uid));
