@@ -57,6 +57,8 @@ input{width:100%;padding:14px;background:#10101c;border:1px solid #454052;border
 <h3>Create your creator profile</h3>
 <p>Choose the name other creators will see.</p>
 <input id="displayName" maxlength="30" placeholder="Your creator name">
+
+
 <button id="saveProfile">Save profile</button>
 <p id="profileStatus"></p>
 </div>
@@ -64,6 +66,11 @@ input{width:100%;padding:14px;background:#10101c;border:1px solid #454052;border
 <div id="listScreen">
 <div class="panel">
 <h3>Messages</h3>
+<p>My profile picture:</p>
+<input id="profilePicture" type="file" accept="image/*">
+<img id="picturePreview" style="display:none;width:90px;height:90px;border-radius:50%;object-fit:cover;">
+<button id="savePicture">Save picture</button>
+<p id="pictureStatus"></p>
 <input id="search" placeholder="Search creators by name...">
 <div id="creatorList"></div>
 <p id="status">Loading creators...</p>
@@ -182,6 +189,68 @@ $("saveProfile").onclick=async()=>{
  }
 };
 
+
+$("profilePicture").onchange = () => {
+ const file = $("profilePicture").files[0];
+ if (!file) return;
+
+ if (!file.type.startsWith("image/")) {
+  $("pictureStatus").textContent = "Please choose an image.";
+  return;
+ }
+
+ const url = URL.createObjectURL(file);
+ const image = new Image();
+
+ image.onload = () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+
+  const ctx = canvas.getContext("2d");
+  const scale = Math.min(256 / image.width, 256 / image.height);
+  const w = image.width * scale;
+  const h = image.height * scale;
+
+  ctx.drawImage(image, (256-w)/2, (256-h)/2, w, h);
+
+  window.newProfilePicture = canvas.toDataURL("image/jpeg", 0.65);
+
+  $("picturePreview").src = window.newProfilePicture;
+  $("picturePreview").style.display = "block";
+  $("pictureStatus").textContent = "Picture ready to save.";
+
+  URL.revokeObjectURL(url);
+ };
+
+ image.onerror = () => {
+  $("pictureStatus").textContent = "Could not read that picture.";
+  URL.revokeObjectURL(url);
+ };
+
+ image.src = url;
+};
+
+$("savePicture").onclick = async () => {
+ if (!window.newProfilePicture) {
+  $("pictureStatus").textContent = "Choose a picture first.";
+  return;
+ }
+
+ try {
+  $("pictureStatus").textContent = "Saving picture...";
+
+  await update(ref(db, "profiles/" + currentUser.uid), {
+   photoData: window.newProfilePicture
+  });
+
+  $("pictureStatus").textContent = "Profile picture saved!";
+  window.newProfilePicture = null;
+ } catch(error) {
+  $("pictureStatus").textContent = "Error: " + error.message;
+ }
+};
+
 function startApp(){
  onValue(ref(db,"profiles"),snapshot=>{
   allProfiles=snapshot.val()||{};
@@ -239,6 +308,13 @@ function showCreators(){
   const avatar=document.createElement("div");
   avatar.className="avatar";
   avatar.textContent=name.charAt(0).toUpperCase();
+
+  if(profile.photoData){
+   avatar.textContent="";
+   avatar.style.backgroundImage="url('" + profile.photoData + "')";
+   avatar.style.backgroundSize="cover";
+   avatar.style.backgroundPosition="center";
+  }
 
   const info=document.createElement("div");
   info.className="info";
