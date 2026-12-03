@@ -1,4 +1,4 @@
-const CACHE = 'creatorconnect-v2';
+const CACHE = 'creatorconnect-v3';
 
 const SHELL = [
   '/Creatorconnect-/',
@@ -34,6 +34,9 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+
+// Always fetch the admin page from the network.
+if (url.pathname.endsWith('/admin.html')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(
