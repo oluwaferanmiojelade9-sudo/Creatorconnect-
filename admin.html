@@ -39,6 +39,7 @@ button{padding:12px;background:#8055d9;color:white;border:0;border-radius:9px;fo
 <p id="welcome"></p>
 <button id="refreshBtn">Refresh users</button>
 <button id="logoutBtn">Log out</button>
+<input id="searchUsers" type="search" placeholder="Search users by name or UID">
 <p id="message"></p>
 <div id="users">Loading users...</div>
 </div>
@@ -103,7 +104,11 @@ async function loadUsers(){
   const bans=bansSnap.val()||{};
   $("users").innerHTML="";
 
-  const ids=Object.keys(profiles);
+  const ids=Object.keys(profiles).filter(uid=>{
+   const term=$("searchUsers").value.trim().toLowerCase();
+   const name=(profiles[uid]?.displayName||"Creator").toLowerCase();
+   return !term || name.includes(term) || uid.toLowerCase().includes(term);
+  });
   if(ids.length===0){
    $("users").textContent="No user profiles found.";
    return;
@@ -152,6 +157,7 @@ async function loadUsers(){
 }
 
 $("refreshBtn").onclick=loadUsers;
+$("searchUsers").addEventListener("input", loadUsers);
 $("logoutBtn").onclick=()=>signOut(auth);
 </script>
 </body>
