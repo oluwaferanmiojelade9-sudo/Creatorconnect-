@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreatorConnect Admin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10101c;color:white;font-family:Arial,sans-serif}
+header{padding:20px;background:#19152b;border-bottom:1px solid #352b50}
+h2{margin:0;color:#c4a5ff}
+main{max-width:750px;margin:25px auto;padding:15px}
+.card{background:#1b1830;padding:20px;border-radius:15px;margin-bottom:18px}
+input{width:100%;padding:14px;margin:9px 0;background:#29243e;border:1px solid #51436d;border-radius:9px;color:white}
+button{padding:12px;background:#8055d9;color:white;border:0;border-radius:9px;font-weight:bold;margin:5px;cursor:pointer}
+#dashboard{display:none}
+#status{color:#ffb5b5}
+.user{background:#29243e;padding:14px;border-radius:10px;margin:12px 0;overflow-wrap:anywhere}
+.ban{background:#b33b55}
+</style>
+
+<link rel="manifest" href="/Creatorconnect-/manifest.json">
+<meta name="theme-color" content="#ccff00">
+<script src="/Creatorconnect-/sw-register.js" defer></script>
+</head>
+<body>
+<header><h2>CreatorConnect Admin</h2></header>
+<main>
+<div class="card" id="login">
+<h3>Administrator Login</h3>
+<input id="email" type="email" placeholder="Admin email">
+<input id="password" type="password" placeholder="Password">
+<button id="loginBtn">Sign in</button>
+<p id="status"></p>
+</div>
+
+<div class="card" id="dashboard">
+<h3>Admin Dashboard</h3>
+<p id="welcome"></p>
+<button id="refreshBtn">Refresh users</button>
+<button id="logoutBtn">Log out</button>
+<input id="searchUsers" type="search" placeholder="Search users by name or UID">
+<p id="message"></p>
+<div id="users">Loading users...</div>
+</div>
+</main>
+
+<script type="module">
+import {auth,db} from "./firebase.js";
+import {
+ signInWithEmailAndPassword,
+ onAuthStateChanged,
+ signOut
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+import {
+ ref,get,set,remove
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js";
+
+const $=id=>document.getElementById(id);
+
+$("loginBtn").onclick=async()=>{
+ $("status").textContent="Signing in...";
+ try{
+  await signInWithEmailAndPassword(auth,$("email").value,$("password").value);
+ }catch(e){
+  $("status").textContent=e.message;
+ }
+};
+
+onAuthStateChanged(auth,async user=>{
+ if(!user){
+  $("login").style.display="block";
+  $("dashboard").style.display="none";
+  return;
+ }
+
+ try{
+  const adminCheck=await get(ref(db,"admins/"+user.uid));
+  if(adminCheck.val()!==true){
+   $("status").textContent="Not authorised. Email: "+user.email+" | UID: "+user.uid;
+   await signOut(auth);
+   return;
+  }
+
+  $("login").style.display="none";
+  $("dashboard").style.display="block";
+  $("welcome").textContent="Administrator: "+user.email;
+  await loadUsers();
+ }catch(e){
+  $("status").textContent="Admin verification failed: "+e.message;
+  await signOut(auth);
+ }
+});
+
+async function loadUsers(){
+ $("users").textContent="Loading users...";
+ try{
+  const [profilesSnap,bansSnap]=await Promise.all([
+   get(ref(db,"profiles")),
+   get(ref(db,"bans"))
+  ]);
+
+  const profiles=profilesSnap.val()||{};
+  const bans=bansSnap.val()||{};
+  $("users").innerHTML="";
+
+  const ids=Object.keys(profiles).filter(uid=>{
+   const term=$("searchUsers").value.trim().toLowerCase();
+   const name=(profiles[uid]?.displayName||"Creator").toLowerCase();
+   return !term || name.includes(term) || uid.toLowerCase().includes(term);
+  });
+  if(ids.length===0){
+   $("users").textContent="No user profiles found.";
+   return;
+  }
+
+  ids.forEach(uid=>{
+   const profile=profiles[uid]||{};
+   const isBanned=bans[uid]===true;
+
+   const card=document.createElement("div");
+   card.className="user";
+
+   const name=document.createElement("strong");
+   name.textContent=profile.displayName||"Creator";
+
+   const id=document.createElement("p");
+   id.textContent="User ID: "+uid;
+
+   const state=document.createElement("p");
+   state.textContent=isBanned?"Status: Banned":"Status: Active";
+
+   const button=document.createElement("button");
+   button.textContent=isBanned?"Unban user":"Ban user";
+   button.className=isBanned?"":"ban";
+
+   button.onclick=async()=>{
+    if(!confirm((isBanned?"Unban":"Ban")+" this user?"))return;
+    try{
+     if(isBanned){
+      await remove(ref(db,"bans/"+uid));
+     }else{
+      await set(ref(db,"bans/"+uid),true);
+     }
+     await loadUsers();
+    }catch(e){
+     $("message").textContent="Action failed: "+e.message;
+    }
+   };
+
+   card.append(name,id,state,button);
+   $("users").append(card);
+  });
+ }catch(e){
+  $("users").textContent="Could not load users: "+e.message;
+ }
+}
+
+$("refreshBtn").onclick=loadUsers;
+$("searchUsers").addEventListener("input", loadUsers);
+$("logoutBtn").onclick=()=>signOut(auth);
+</script>
+</body>
+</html>
