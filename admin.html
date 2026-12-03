@@ -77,7 +77,7 @@ onAuthStateChanged(auth,async user=>{
  try{
   const adminCheck=await get(ref(db,"admins/"+user.uid));
   if(adminCheck.val()!==true){
-   $("status").textContent="This account is not authorised as an administrator.";
+   $("status").textContent="Not authorised. Email: "+user.email+" | UID: "+user.uid;
    await signOut(auth);
    return;
   }
