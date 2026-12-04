@@ -78,6 +78,23 @@ input{width:100%;padding:14px;background:#10101c;border:1px solid #454052;border
 </div>
 
 <div id="chatScreen">
+<div id="callControls" class="panel">
+  <button type="button" id="voiceCallBtn">📞 Voice call</button>
+  <button type="button" id="videoCallBtn">📹 Video call</button>
+  <p id="callStatus">Ready to call</p>
+  <div id="callVideos" style="display:none">
+    <video id="remoteVideo" autoplay playsinline style="width:100%;background:#000;border-radius:12px"></video>
+    <video id="localVideo" autoplay muted playsinline style="width:120px;background:#000;border-radius:12px"></video>
+  </div>
+  <button type="button" id="muteCallBtn" style="display:none">Mute microphone</button>
+  <button type="button" id="cameraCallBtn" style="display:none">Turn camera off</button>
+  <button type="button" id="endCallBtn" style="display:none;background:#dc2626">End call</button>
+  <div id="incomingCall" style="display:none">
+    <p id="incomingCallText">Incoming call</p>
+    <button type="button" id="acceptCallBtn">Accept</button>
+    <button type="button" id="rejectCallBtn">Reject</button>
+  </div>
+</div>
 <div id="messages"></div>
 <form id="sendArea">
 <input id="messageInput" maxlength="2000" placeholder="Write a message..." required>
@@ -89,6 +106,7 @@ input{width:100%;padding:14px;background:#10101c;border:1px solid #454052;border
 
 <script type="module">
 import {auth,db} from "./firebase.js";
+import {setupCalls} from "./calls.js";
 
 import {
 onAuthStateChanged,signOut
@@ -108,6 +126,7 @@ let stopMessages=null;
 let allProfiles={};
 let inbox={};
 let previousInbox={};
+let callsReady=false;
 
 const listScreen=$("listScreen");
 const chatScreen=$("chatScreen");
@@ -147,9 +166,18 @@ onAuthStateChanged(auth,async user=>{
  }
 
  currentUser=user;
- alert("Your UID: "+user.uid);
+ alert("Your email: "+user.email+"\nYour UID: "+user.uid);
 
  try{
+  const banCheck=await get(ref(db,"bans/"+user.uid));
+
+  if(banCheck.val()===true){
+   alert("Your CreatorConnect account has been banned.");
+   await signOut(auth);
+   location.href="login.html";
+   return;
+  }
+
   const profile=await get(ref(db,"profiles/"+user.uid));
 
   if(!profile.exists() || !profile.val().displayName){
@@ -252,6 +280,17 @@ $("savePicture").onclick = async () => {
 };
 
 function startApp(){
+ if(!callsReady){
+  setupCalls({
+   db,
+   getUser:()=>currentUser,
+   getPeer:()=>activeUid,
+   openChat,
+   profiles:()=>allProfiles
+  });
+  callsReady=true;
+ }
+
  onValue(ref(db,"profiles"),snapshot=>{
   allProfiles=snapshot.val()||{};
   showCreators();
